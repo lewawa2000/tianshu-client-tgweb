@@ -112,7 +112,7 @@ export function initApi(_onUpdate: OnApiUpdate, _initialArgs: ApiInitialArgs, _i
       const list = getChatMessages(chatId);
       const last = list[list.length - 1];
       if (last) {
-        emit({ '@type': 'updateNewMessage', chatId, message: last, shouldForceReply: false });
+        emit({ '@type': 'newMessage', id: last.id, chatId, message: last });
       }
     }
   });
@@ -253,7 +253,7 @@ export async function callApi<T extends keyof Methods>(
       };
       messagesState[chatId] = messagesState[chatId] || {};
       messagesState[chatId][msg.id] = msg;
-      emit({ '@type': 'updateNewMessage', chatId, message: msg, shouldForceReply: false });
+      emit({ '@type': 'newMessage', id: msg.id, chatId, message: msg });
       return msg as unknown as Awaited<MethodResponse<T>>;
     }
 
