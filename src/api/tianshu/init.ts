@@ -228,11 +228,16 @@ export async function callApi<T extends keyof Methods>(
       } as unknown as Awaited<MethodResponse<T>>;
     }
 
-    case 'fetchFullUser':
+    case 'fetchFullUser': {
+      const targetUser = usersState[String(params.id ?? selfId)] ?? usersState[selfId];
       return {
-        user: usersState[String(params.id ?? selfId)] ?? usersState[selfId],
+        user: targetUser,
         fullInfo: { bio: '天枢沙盒用户档案' },
+        users: targetUser ? [targetUser] : [],
+        chats: [],
+        userStatusesById: buildUserStatuses(),
       } as unknown as Awaited<MethodResponse<T>>;
+    }
 
     case 'sendMessage': {
       const chatId = String(params.chat?.id ?? '');
@@ -285,6 +290,9 @@ export async function callApi<T extends keyof Methods>(
 
     case 'fetchSponsoredMessages':
       return { messages: [] } as unknown as Awaited<MethodResponse<T>>;
+
+    case 'fetchTopUsers':
+      return { users: [], ids: [] } as unknown as Awaited<MethodResponse<T>>;
 
     case 'destroy':
       return undefined as Awaited<MethodResponse<T>>;
