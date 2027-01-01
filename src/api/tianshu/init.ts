@@ -11,6 +11,7 @@ import type {
 import type { LocalDb } from '../gramjs/localDb';
 import type { MethodArgs, MethodResponse, Methods } from '../gramjs/methods/types';
 
+import { DEFAULT_APP_CONFIG } from '../../limits';
 import {
   fetchClientBootstrap,
   fetchClientMessages,
@@ -196,7 +197,7 @@ export async function callApi<T extends keyof Methods>(
         messages,
         users: Object.values(usersState),
         chats: Object.values(chatsState),
-        topics: undefined,
+        topics: [],
         count: messages.length,
         repliesThreadInfos: [],
         threadReadStatesById: buildThreadReadStates(),
@@ -261,9 +262,29 @@ export async function callApi<T extends keyof Methods>(
       return undefined as Awaited<MethodResponse<T>>;
     }
 
-    case 'fetchConfig':
     case 'fetchAppConfig':
-      return {} as unknown as Awaited<MethodResponse<T>>;
+      return DEFAULT_APP_CONFIG as unknown as Awaited<MethodResponse<T>>;
+
+    case 'fetchConfig':
+      return undefined as Awaited<MethodResponse<T>>;
+
+    case 'fetchPinnedMessages':
+    case 'fetchScheduledHistory':
+      return {
+        messages: [],
+        users: [],
+        chats: [],
+        count: 0,
+      } as unknown as Awaited<MethodResponse<T>>;
+
+    case 'fetchAvailableReactions':
+      return [] as unknown as Awaited<MethodResponse<T>>;
+
+    case 'fetchSendAs':
+      return [] as unknown as Awaited<MethodResponse<T>>;
+
+    case 'fetchSponsoredMessages':
+      return { messages: [] } as unknown as Awaited<MethodResponse<T>>;
 
     case 'destroy':
       return undefined as Awaited<MethodResponse<T>>;
