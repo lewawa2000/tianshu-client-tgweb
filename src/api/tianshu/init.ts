@@ -110,9 +110,8 @@ export function initApi(_onUpdate: OnApiUpdate, _initialArgs: ApiInitialArgs, _i
 
     for (const chatId of orderedChatIds) {
       const list = getChatMessages(chatId);
-      const last = list[list.length - 1];
-      if (last) {
-        emit({ '@type': 'newMessage', id: last.id, chatId, message: last });
+      for (const msg of list) {
+        emit({ '@type': 'newMessage', id: msg.id, chatId, message: msg });
       }
     }
   });
