@@ -5,13 +5,18 @@ import type {
   ApiUser,
 } from '../types';
 
-const DEFAULT_API_BASE = 'http://127.0.0.1:18080';
-
-function getApiBase(): string {
+function getApiBase(): string | undefined {
   const envUrl = (import.meta as any)?.env?.VITE_TIANSHU_API_URL;
-  return typeof envUrl === 'string' && envUrl.trim()
-    ? envUrl.trim().replace(/\/+$/, '')
-    : DEFAULT_API_BASE;
+  if (typeof envUrl === 'string' && envUrl.trim()) {
+    return envUrl.trim().replace(/\/+$/, '');
+  }
+  if (typeof self !== 'undefined' && self.location) {
+    const host = self.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return 'http://127.0.0.1:18080';
+    }
+  }
+  return undefined;
 }
 
 export interface TianshuBootstrapPayload {
@@ -29,8 +34,10 @@ export interface TianshuBootstrapPayload {
 }
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T | undefined> {
+  const base = getApiBase();
+  if (!base) return undefined;
   try {
-    const resp = await fetch(`${getApiBase()}${path}`, {
+    const resp = await fetch(`${base}${path}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',

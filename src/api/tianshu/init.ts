@@ -5,6 +5,7 @@ import type {
   ApiMessage,
   ApiOnProgress,
   ApiUser,
+  ApiUserStatus,
   OnApiUpdate,
 } from '../types';
 import type { LocalDb } from '../gramjs/localDb';
@@ -29,10 +30,41 @@ let nextMsgId = 10000;
 let selfId = TIANSHU_SELF_ID;
 let orderedChatIds = ['100002', '-10010001', '-10010002', '-10010003', '100003', TIANSHU_SELF_ID];
 let orderedPinnedIds = ['100002'];
-let chatsState: Record<string, ApiChat> = structuredClone(TIANSHU_CHATS);
+let chatsState: Record<string, ApiChat> = normalizeChats(structuredClone(TIANSHU_CHATS));
 let usersState: Record<string, ApiUser> = structuredClone(TIANSHU_USERS);
 let foldersState: ApiChatFolder[] = structuredClone(TIANSHU_FOLDERS);
 const messagesState: Record<string, Record<number, ApiMessage>> = structuredClone(TIANSHU_MESSAGES);
+
+function normalizeChats(input: Record<string, ApiChat>): Record<string, ApiChat> {
+  const out: Record<string, ApiChat> = {};
+  for (const [id, c] of Object.entries(input)) {
+    out[id] = { ...c, isListed: true };
+  }
+  return out;
+}
+
+function buildUserStatuses(): Record<string, ApiUserStatus> {
+  const now = Math.floor(Date.now() / 1000);
+  const statuses: Record<string, ApiUserStatus> = {};
+  for (const id of Object.keys(usersState)) {
+    statuses[id] = id === '100002' || id === selfId
+      ? { type: 'userStatusOnline', expires: now + 3600 }
+      : { type: 'userStatusRecently' };
+  }
+  return statuses;
+}
+
+function buildThreadReadStates(): Record<string, { lastReadInboxMessageId?: number; lastReadOutboxMessageId?: number; unreadCount?: number }> {
+  const states: Record<string, { lastReadInboxMessageId?: number; lastReadOutboxMessageId?: number; unreadCount?: number }> = {};
+  for (const [id, c] of Object.entries(chatsState)) {
+    states[id] = {
+      lastReadInboxMessageId: c.lastReadInboxMessageId,
+      lastReadOutboxMessageId: c.lastReadOutboxMessageId,
+      unreadCount: c.unreadCount ?? 0,
+    };
+  }
+  return states;
+}
 
 function emit(update: Parameters<OnApiUpdate>[0]) {
   onUpdate(update);
@@ -50,7 +82,7 @@ async function hydrateFromBackend() {
   orderedChatIds = remote.ordered_chat_ids;
   orderedPinnedIds = remote.ordered_pinned_ids;
   usersState = remote.users;
-  chatsState = remote.chats;
+  chatsState = normalizeChats(remote.chats);
   foldersState = remote.folders;
   for (const [chatId, msg] of Object.entries(remote.last_messages_by_chat_id || {})) {
     messagesState[chatId] = messagesState[chatId] || {};
@@ -61,7 +93,7 @@ async function hydrateFromBackend() {
 export function initApi(_onUpdate: OnApiUpdate, _initialArgs: ApiInitialArgs, _initialLocalDb?: LocalDb) {
   onUpdate = _onUpdate;
 
-  // Boot straight into Tianshu sandbox session (HTTP /api/v1/client/* with seed fallback).
+  // Boot straight into Tianshu sandbox session (no Telegram production DCs).
   return hydrateFromBackend().finally(() => {
     emit({ '@type': 'updateApiReady' });
     emit({ '@type': 'updateConnectionState', connectionState: 'connectionStateReady' });
@@ -100,25 +132,39 @@ export async function callApi<T extends keyof Methods>(
     case 'fetchCurrentUser':
       return {
         user: usersState[selfId],
-        userFullInfo: { bio: '天枢沙盒演示账号（方案 A · Web A v13.0.9 · /api/v1/client/*）' },
+        userFullInfo: { bio: '天枢沙盒演示账号（方案 A · Web A v13.0.9）' },
       } as Awaited<MethodResponse<T>>;
 
     case 'fetchChats': {
-      const lastMessagesByChatId: Record<string, ApiMessage> = {};
+      const lastMessageByChatId: Record<string, number> = {};
+      const messages: ApiMessage[] = [];
       for (const id of orderedChatIds) {
         const list = getChatMessages(id);
-        if (list.length) lastMessagesByChatId[id] = list[list.length - 1];
+        if (list.length) {
+          const last = list[list.length - 1];
+          lastMessageByChatId[id] = last.id;
+          messages.push(last);
+        }
       }
       return {
         chatIds: orderedChatIds,
         chats: orderedChatIds.map((id) => chatsState[id]).filter(Boolean),
         users: Object.values(usersState),
-        lastMessagesByChatId,
+        userStatusesById: buildUserStatuses(),
+        draftsById: {},
+        aiStylesById: {},
         orderedPinnedIds,
         totalChatCount: orderedChatIds.length,
+        lastMessageByChatId,
+        messages,
+        notifyExceptionById: {},
         nextOffsetId: undefined,
         nextOffsetPeerId: undefined,
         nextOffsetDate: undefined,
+        isFullyLoaded: true,
+        isLastPage: true,
+        threadReadStatesById: buildThreadReadStates(),
+        threadInfos: [],
       } as unknown as Awaited<MethodResponse<T>>;
     }
 
@@ -152,6 +198,9 @@ export async function callApi<T extends keyof Methods>(
         chats: Object.values(chatsState),
         topics: undefined,
         count: messages.length,
+        repliesThreadInfos: [],
+        threadReadStatesById: buildThreadReadStates(),
+        userStatusesById: buildUserStatuses(),
       } as unknown as Awaited<MethodResponse<T>>;
     }
 
@@ -174,6 +223,7 @@ export async function callApi<T extends keyof Methods>(
         },
         users: Object.values(usersState),
         chats: Object.values(chatsState),
+        userStatusesById: buildUserStatuses(),
       } as unknown as Awaited<MethodResponse<T>>;
     }
 
@@ -219,9 +269,6 @@ export async function callApi<T extends keyof Methods>(
       return undefined as Awaited<MethodResponse<T>>;
 
     default:
-      if (typeof console !== 'undefined') {
-        console.info(`[TIANSHU_ADAPTER_STUB] ${String(fnName)}`);
-      }
       return undefined as Awaited<MethodResponse<T>>;
   }
 }
