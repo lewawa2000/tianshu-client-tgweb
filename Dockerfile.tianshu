@@ -1,0 +1,27 @@
+# Isolated build for Tianshu Web Client (based on Telegram Web A v13.0.9, GPL-3.0-or-later)
+FROM node:24-alpine AS builder
+WORKDIR /app
+
+# Needed for github:* dependencies; force HTTPS instead of SSH inside container
+RUN apk add --no-cache git \
+ && git config --global url."https://github.com/".insteadOf "ssh://git@github.com/" \
+ && git config --global url."https://github.com/".insteadOf "git+ssh://git@github.com/" \
+ && git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+COPY package.json package-lock.json .npmrc ./
+COPY patches ./patches
+
+RUN --mount=type=cache,target=/root/.npm \
+    npm config set registry https://registry.npmmirror.com \
+ && npm ci --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=10000 --fetch-timeout=120000
+
+COPY . .
+ENV VITE_TIANSHU_ADAPTER=1
+ENV APP_ENV=production
+ENV APP_TITLE="天枢 Tianshu"
+RUN npm run build:production
+
+FROM nginx:1.27-alpine AS runtime
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

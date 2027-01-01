@@ -1,0 +1,5 @@
+{
+  "installCommand": "npm ci --no-audit --no-fund",
+  "buildCommand": "VITE_TIANSHU_ADAPTER=1 APP_ENV=production APP_TITLE=\"天枢 Tianshu\" npm run build:production",
+  "outputDirectory": "dist"
+}
