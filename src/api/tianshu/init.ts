@@ -89,6 +89,15 @@ async function hydrateFromBackend() {
     messagesState[chatId] = messagesState[chatId] || {};
     messagesState[chatId][msg.id] = msg;
   }
+  // Pre-hydrate full history for pinned/first chats so first open renders instantly with no spinner
+  const preloadIds = Array.from(new Set([...orderedPinnedIds, ...orderedChatIds.slice(0, 2)]));
+  await Promise.all(preloadIds.map(async (chatId) => {
+    const msgs = await fetchClientMessages(chatId);
+    if (msgs?.length) {
+      messagesState[chatId] = {};
+      for (const m of msgs) messagesState[chatId][m.id] = m;
+    }
+  }));
 }
 
 export function initApi(_onUpdate: OnApiUpdate, _initialArgs: ApiInitialArgs, _initialLocalDb?: LocalDb) {
@@ -187,11 +196,19 @@ export async function callApi<T extends keyof Methods>(
     case 'fetchMessages': {
       const chatId = String(params.chat?.id ?? params.chatId ?? '');
       const remoteMsgs = await fetchClientMessages(chatId);
-      if (remoteMsgs) {
+      if (remoteMsgs?.length) {
         messagesState[chatId] = {};
         for (const m of remoteMsgs) messagesState[chatId][m.id] = m;
       }
       const messages = getChatMessages(chatId);
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg && chatsState[chatId]) {
+        chatsState[chatId] = {
+          ...chatsState[chatId],
+          lastReadInboxMessageId: Math.max(chatsState[chatId].lastReadInboxMessageId ?? 0, lastMsg.id),
+          lastReadOutboxMessageId: Math.max(chatsState[chatId].lastReadOutboxMessageId ?? 0, lastMsg.id),
+        };
+      }
       return {
         messages,
         users: Object.values(usersState),
