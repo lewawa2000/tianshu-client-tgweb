@@ -5,6 +5,8 @@ import type {
   ApiUser,
 } from '../types';
 
+const CLOUD_DEMO_API = 'https://tianshu-demo-api.tianshu-moewawa.workers.dev';
+
 function getApiBase(): string | undefined {
   const envUrl = (import.meta as any)?.env?.VITE_TIANSHU_API_URL;
   if (typeof envUrl === 'string' && envUrl.trim()) {
@@ -16,7 +18,7 @@ function getApiBase(): string | undefined {
       return 'http://127.0.0.1:18080';
     }
   }
-  return undefined;
+  return CLOUD_DEMO_API;
 }
 
 export interface TianshuBootstrapPayload {
